@@ -88,9 +88,6 @@
   @keyframes spin{to{transform:rotate(360deg)}}
   .rbar .rt{font-size:14px;line-height:19px;font-weight:500;color:#1A1A1A}
   .rbar .rs{font-size:12px;line-height:17px;color:#8C8C8C;margin-top:2px}
-  .rbar.done{background:#F1F8F2}
-  .rbar.done .spin{border:0;animation:none;width:18px;height:18px}
-  .rbar.done .rt{color:#07A04A}
   .rbar.leave{opacity:0;transform:translateY(-4px);transition:.35s}
 
   /* ---------------- 浮条 ---------------- */
@@ -394,7 +391,7 @@
 
 <aside class="panel">
   <h1>广场浮条 · 双列推荐思路 query</h1>
-  <p class="lead">点浮条 → 半屏小微主动下发开场语 → 反馈 → 返回双列（标题置顶）→ 刷新中间态 → 调整完成。下滑到「大家都在听」首行标题露出时，浮条会从「还记得那些留在过去的歌吗？」切换为思路 query 并锁定。</p>
+  <p class="lead">点浮条 → 半屏小微主动下发开场语 → 反馈 → 返回双列（标题置顶）→ 刷新中间态 → 内容更新（无完成提示）。下滑到「大家都在听」首行标题露出时，浮条会从「还记得那些留在过去的歌吗？」切换为思路 query 并锁定。</p>
 
   <div class="grp">
     <h2>浮条变体</h2>
@@ -412,7 +409,6 @@
       <button data-s="pill">② 浮条已切思路</button>
       <button data-s="chat">③ 小微对话</button>
       <button data-s="refresh">④ 刷新中间态</button>
-      <button data-s="done">⑤ 调整完成</button>
       <button data-s="reset">↺ 重置</button>
     </div>
   </div>
@@ -423,7 +419,7 @@
       <li><b>触发时机</b>：滑到双列第一行豆腐块标题完整露出时，浮条切为思路 query 并锁定不再更换。</li>
       <li><b>开场语</b>：三段——曲风/歌手归纳 → 邀请反馈 → 引导提出反馈，配 3 个 sug。</li>
       <li><b>反馈后</b>：小微回复 + 蓝链「返回「大家都在听」」，点击跳回并置顶标题。</li>
-      <li><b>中间态</b>：主标题「推荐流正在调整中」+ 副标题 + loading。</li>
+      <li><b>中间态</b>：主标题「推荐流正在调整中」+ 副标题 + loading；刷新完成后静默换内容，不展示「调整完成」提示。</li>
     </ul>
   </div>
 
@@ -431,7 +427,7 @@
     <h2>Demo 内待确认</h2>
     <ul class="list">
       <li>半屏高度按截图取约 9 成屏，如做真半屏可改 <b>--sheet-top</b>。</li>
-      <li>刷新完成态与「已调整」角标为 Demo 补充，需求未写。</li>
+      <li>刷新后的内容替换（新一屏）为 Demo 补充，需求未写。</li>
       <li>「了解」分支只答疑不刷新，Feedback 后才进入调整。</li>
     </ul>
   </div>
@@ -721,7 +717,12 @@ function completeRefresh(){
   S.refreshing = false;
   S.refreshed = true;
   renderFeed(FEED_B, true);
-  if(!S.sheetOpen) showDoneBar();
+  if(!S.sheetOpen){
+    // 刷新完成：中间态直接收起，不展示「调整完成」提示
+    rbarEl.classList.add("leave");
+    setTimeout(()=>{ rbarEl.className = "rbar"; rbarEl.innerHTML = ""; }, 380);
+    pillEl.classList.remove("gone");
+  }
 }
 
 function showMidBar(){
@@ -731,19 +732,6 @@ function showMidBar(){
   rbarEl.innerHTML = `<div class="spin"></div>
     <div><div class="rt">推荐流正在调整中</div>
     <div class="rs">先听听当前内容，调整完成后会自动更新</div></div>`;
-}
-
-function showDoneBar(){
-  rbarEl.className = "rbar on done";
-  rbarEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#07C160"/><path d="M7.6 12.3l3 3 5.8-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div><div class="rt">已按你的偏好调整好这一屏</div>
-    <div class="rs">下滑继续听，随时可以再找小微调整</div></div>`;
-  pillEl.classList.remove("gone");
-  clearTimeout(showDoneBar._t);
-  showDoneBar._t = setTimeout(()=>{
-    rbarEl.classList.add("leave");
-    setTimeout(()=>{ rbarEl.className = "rbar"; rbarEl.innerHTML = ""; }, 380);
-  }, 3000);
 }
 
 function scrollToSection(){
@@ -761,7 +749,12 @@ function scrollToSection(){
 function backToFeed(){
   closeSheet();
   scrollToSection();
-  if(S.refreshed){ showDoneBar(); return; }
+  if(S.refreshed){
+    // 已在后台刷新完成：直接回列表，清掉可能残留的中间态
+    rbarEl.className = "rbar"; rbarEl.innerHTML = "";
+    pillEl.classList.remove("gone");
+    return;
+  }
   if(!S.refreshing) beginRefresh();
   showMidBar();
 }
@@ -815,14 +808,6 @@ function jump(s){
     S.scrolled = true; S.pill = "query"; pillTx.textContent = PILL_TX[S.variant];
     beginRefresh(); showMidBar(); scrollToSection();
     return;
-  }
-  if(s === "done"){
-    S.scrolled = true; S.pill = "query"; pillTx.textContent = PILL_TX[S.variant];
-    S.refreshing = true; S.refreshed = false;
-    rbarEl.className = "rbar on";
-    rbarEl.innerHTML = `<div class="spin"></div><div><div class="rt">推荐流正在调整中</div><div class="rs">先听听当前内容，调整完成后会自动更新</div></div>`;
-    pillEl.classList.add("gone");
-    setTimeout(completeRefresh, 500);
   }
 }
 document.querySelectorAll("#jumpBtns button").forEach(b=>{
